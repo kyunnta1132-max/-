@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ぐるぐる金魚</title>
+<meta name="claude:search" content="金魚鉢をぐるぐる泳ぐ金魚を操作するワンタップ回避ゲーム。タップで内側と外側を切り替え、エサを食べてウニをよける。">
+<link href="https://fonts.googleapis.com/css2?family=Yusei+Magic&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e8f4f2;--ink:#123c46;--water:#9fd8db;--rim:#2b7a86;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c2229;--ink:#e3f5f3;--water:#17505c;--rim:#6cc3c9}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c2229;--ink:#e3f5f3;--water:#17505c;--rim:#6cc3c9}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:'Yusei Magic',sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;user-select:none;touch-action:manipulation}
+h1{margin:0;font-size:2rem}p{margin:.4rem 1rem}
+canvas{width:min(94vw,70vh,480px);aspect-ratio:1;cursor:pointer;touch-action:none}
+</style>
+</head>
+<body>
+<h1>ぐるぐる金魚</h1>
+<p id="info">タップ（スペースキー）で内側と外側を切り替え</p>
+<canvas id="c" width="600" height="600" tabindex="0" aria-label="ゲーム画面"></canvas>
+<p>黄色いエサを食べて、黒いウニをよけよう</p>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),info=document.getElementById('info');
+const TAU=Math.PI*2,R=[150,240];
+let best=0;try{best=+localStorage.getItem('kingyo')||0}catch(e){}
+let state='ready',a,lane,r,score,items,next,last=0,over=0;
+function reset(){a=-Math.PI/2;lane=1;r=R[1];score=0;items=[];next=.6}
+reset();
+function tap(){
+  if(state==='play'){lane^=1;return}
+  if(performance.now()-over<600)return;
+  reset();state='play';
+}
+c.addEventListener('pointerdown',e=>{e.preventDefault();tap()});
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)tap()}});
+const pos=(ang,rad)=>[300+Math.cos(ang)*rad,300+Math.sin(ang)*rad];
+function circle(x,y,s,col){g.fillStyle=col;g.beginPath();g.arc(x,y,s,0,TAU);g.fill()}
+function step(dt){
+  const speed=1.5+Math.min(score*.06,1.8);
+  a+=speed*dt;
+  r+=(R[lane]-r)*Math.min(1,dt*14);
+  next-=dt;
+  if(next<=0){
+    const at=a+2+Math.random()*1.5,l=Math.random()*2|0,bad=Math.random()<.55;
+    if(!items.some(i=>Math.abs(i.a-at)<.55))items.push({a:at,l,bad});
+    next=Math.max(.25,.55-score*.008);
+  }
+  const [x,y]=pos(a,r);
+  items=items.filter(i=>{
+    const [ix,iy]=pos(i.a,R[i.l]);
+    if(Math.hypot(x-ix,y-iy)<34){
+      if(i.bad){state='over';over=performance.now();
+        if(score>best){best=score;try{localStorage.setItem('kingyo',best)}catch(e){}}
+      }else{score++;return false}
+    }
+    return a-i.a<1;
+  });
+}
+function draw(t){
+  const css=getComputedStyle(document.documentElement),v=n=>css.getPropertyValue(n);
+  g.clearRect(0,0,600,600);
+  circle(300,300,290,v('--rim'));circle(300,300,278,v('--water'));
+  g.strokeStyle=v('--rim');g.lineWidth=2;g.setLineDash([4,14]);
+  R.forEach(q=>{g.beginPath();g.arc(300,300,q,0,TAU);g.stroke()});g.setLineDash([]);
+  for(const i of items){
+    const [x,y]=pos(i.a,R[i.l]);
+    if(i.bad){
+      g.strokeStyle='#14181c';g.lineWidth=4;g.beginPath();
+      for(let k=0;k<12;k++){const q=k*TAU/12;g.moveTo(x,y);g.lineTo(x+Math.cos(q)*24,y+Math.sin(q)*24)}
+      g.stroke();circle(x,y,13,'#14181c');
+    }else circle(x,y,11,'#ffc933');
+  }
+  const [x,y]=pos(a,r),wag=Math.sin(t/90)*7;
+  g.save();g.translate(x,y);g.rotate(a+Math.PI/2);
+  g.fillStyle='#ff7a45';g.beginPath();g.moveTo(-14,0);g.lineTo(-40,-15+wag);g.lineTo(-33,wag);g.lineTo(-40,15+wag);g.fill();
+  g.fillStyle='#f0452b';g.beginPath();g.ellipse(2,0,24,15,0,0,TAU);g.fill();
+  circle(14,-6,5,'#fff');circle(15,-6,2.5,'#111');g.restore();
+  g.fillStyle=v('--ink');g.textAlign='center';g.font="70px 'Yusei Magic',sans-serif";
+  g.fillText(score,300,300);
+  g.font="24px 'Yusei Magic',sans-serif";
+  g.fillText(state==='ready'?'タップで開始':state==='over'?'もう一回？':'',300,350);
+  g.fillText('最高 '+best,300,385);
+}
+function loop(t){
+  const dt=Math.min((t-last)/1000,.04);last=t;
+  if(state==='play')step(dt);
+  info.textContent=state==='over'?`記録は${score}匹ぶん！`.replace('匹ぶん','点'):'タップ（スペースキー）で内側と外側を切り替え';
+  draw(t);requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
